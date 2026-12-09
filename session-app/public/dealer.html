@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>딜러 화면</title><link rel="stylesheet" href="style.css"><style>main{max-width:1100px}</style></head>
+<body><main id="app"></main>
+<script src="rules.js"></script>
+<script>
+const $app = document.getElementById("app");
+let pin = sessionStorage.getItem("sv_pin"), V = null, es = null, msg = "", open = {};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+async function cmd(action, extra = {}) {
+  const r = await fetch("/api/dealer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin, action, ...extra }) });
+  const j = await r.json().catch(() => ({ error: "서버 오류" })); msg = j.error || ""; render();
+}
+function connect() {
+  es = new EventSource(`/api/events?kind=dealer&pin=${encodeURIComponent(pin)}`);
+  es.onmessage = e => { V = JSON.parse(e.data); render(); };
+  es.onerror = () => { if (es.readyState === 2) { msg = "PIN이 틀렸거나 서버가 꺼졌습니다."; pin = null; sessionStorage.removeItem("sv_pin"); render(); } };
+}
+function login() { pin = document.getElementById("pin").value; sessionStorage.setItem("sv_pin", pin); msg = ""; connect(); }
+function playersTable() {
+  return `<table><tr><th>이름</th><th>칩</th><th>두뇌/배짱/신뢰</th><th>사교/책략/멘탈</th><th>스킬 · 미션</th><th>동행</th><th>상태</th><th>칩 조정</th></tr>
+  ${V.all.map(p => `<tr><td><b>${esc(p.name)}</b>${p.care ? `<br><span class="muted">배려 ${p.care}</span>` : ""}</td>
+    <td><b>${p.chips}</b></td>
+    <td>${p.tested ? `${p.stats.brain}/${p.stats.guts}/${p.stats.trust}<br><span class="muted">${p.svoType}</span>` : `<span class="muted">검사 중</span>`}</td>
+    <td>${p.tested ? `${p.stats.social}/${p.stats.scheme}/${p.stats.mental}` : ""}</td>
+    <td class="muted">${esc(p.skill || "")}<br>${esc(p.mission || "")}</td>
+    <td>${p.groupMates.map(esc).join(", ") || "-"}</td>
+    <td>${p.alive ? "생존" : `<span class="tag out">탈락</span>`}${p.revival ? "<br>부활전 신청" : ""}<br>
+      <button class="small ghost" onclick="cmd('alive',{id:'${p.id}',alive:${!p.alive}})">${p.alive ? "탈락" : "부활"}</button></td>
+    <td><div class="row"><input type="number" id="d_${p.id}" value="1" style="width:60px">
+      <button class="small" onclick="cmd('chips',{id:'${p.id}',delta:Number(document.getElementById('d_${p.id}').value),why:document.getElementById('w').value})">적용</button></div></td></tr>`).join("")}</table>`;
+}
+function gamePanel() {
+  const g = V.rawGame, names = V.all.filter(p => p.tested);
+  let cur = "";
+  if (g && g.type === "majority") {
+    const sub = Object.keys(g.choices).length;
+    cur = `<p><b>다수결 협력</b> ${g.open ? `${g.round}/${g.rounds}R · 제출 ${sub}/${g.eligible.length}` : "종료"}</p>
+      <p class="muted">${g.eligible.map(id => `${esc(V.all.find(p => p.id === id)?.name)}: ${g.choices[id] ? (g.choices[id] === "coop" ? "협력" : "독식") : "-"}`).join(" · ")}</p>
+      ${g.open ? `<button onclick="cmd('resolveMajority')">이번 라운드 마감·정산</button>` : ""}
+      <table>${g.history.map(h => `<tr><td>${h.round}R</td><td>협력 ${h.coop}</td><td>독식 ${h.take}</td><td>${h.success ? "성공" : "실패"}</td></tr>`).join("")}</table>`;
+  } else if (g && g.type === "blackwhite") {
+    const n = id => esc(V.all.find(p => p.id === id)?.name);
+    cur = `<p><b>흑과 백</b> ${n(g.a)} ${g.score.a} : ${g.score.b} ${n(g.b)} ${g.over ? `· 종료 (${g.winner ? n(g.winner) + " 승" : "무승부"})` : `· ${g.round}R`}</p>
+      <table>${g.history.map((h, i) => `<tr><td>${i + 1}R</td><td>${h.a} (${h.aColor})</td><td>${h.b} (${h.bColor})</td><td>${h.win === "draw" ? "무" : h.win === "a" ? n(g.a) : n(g.b)}</td></tr>`).join("")}</table>
+      <p class="muted">진 사람 탈락은 위 참가자 표에서 직접 처리하세요.</p>`;
+  }
+  return `<div class="card"><h2>메인게임</h2>${cur || `<p class="muted">진행 중인 게임 없음</p>`}
+    ${g ? `<button class="ghost small" onclick="cmd('endGame')">게임 닫기</button>` : ""}
+    <h3>다수결 협력 시작 (데블스 플랜 '양자택일' 차용)</h3>
+    <div class="row"><input type="number" id="rounds" value="3"><button onclick="cmd('startMajority',{rounds:Number(document.getElementById('rounds').value)})">시작</button></div>
+    <h3>흑과 백 데스매치 시작 (더 지니어스 차용)</h3>
+    <div class="row"><select id="bwa">${names.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>
+      <select id="bwb">${names.map((p, i) => `<option value="${p.id}" ${i === 1 ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+      <button onclick="cmd('startBW',{a:document.getElementById('bwa').value,b:document.getElementById('bwb').value})">시작</button></div></div>`;
+}
+function render() {
+  const keep = {}; document.querySelectorAll("input,select").forEach(el => { if (el.id) keep[el.id] = el.value; });
+  if (!pin) { $app.innerHTML = `<div class="card" style="max-width:360px"><h2>딜러 로그인</h2><p class="muted">서버를 켤 때 터미널에 나온 PIN</p><input id="pin" type="password"><div class="err">${esc(msg)}</div><button class="full" onclick="login()">들어가기</button></div>`; return; }
+  if (!V) { $app.innerHTML = `<p class="muted">연결 중…</p>`; return; }
+  $app.innerHTML = `<div class="row" style="justify-content:space-between"><h1 style="flex:0;white-space:nowrap">딜러 화면</h1><span class="phase" style="flex:0;white-space:nowrap">${esc(V.phaseLabel)}</span></div>
+  <div class="card"><h2>진행 단계</h2><div class="row" style="flex-wrap:wrap">${Object.entries(RULES.PHASES).map(([k, v]) => `<button class="small ${V.phase === k ? "" : "ghost"}" style="flex:0 0 auto" onclick="cmd('phase',{phase:'${k}'})">${v}</button>`).join("")}</div>
+    <p class="muted">참가자 ${V.all.length}명 · 검사 완료 ${V.all.filter(p => p.tested).length}명 · 생존 ${V.all.filter(p => p.alive).length}명</p></div>
+  <div class="err">${esc(msg)}</div>
+  ${gamePanel()}
+  <div class="card"><h2>참가자</h2><div class="row"><span class="muted" style="flex:0;white-space:nowrap">칩 조정 사유</span><input type="text" id="w" placeholder="예: 미션 성공"></div>${playersTable()}</div>
+  <div class="grid2"><div class="card"><h2>정보 거래 내역 (비밀)</h2><div class="log">${V.purchases.slice().reverse().map(x => `<div>${esc(x.buyer)} → ${esc(x.target)}의 ${esc(x.item)} (${x.price}칩)</div>`).join("") || "없음"}</div></div>
+  <div class="card"><h2>전체 기록</h2><div class="log">${V.fullLog.slice().reverse().map(l => `<div>${l.pub ? "" : "🔒 "}${esc(l.text)}</div>`).join("")}</div></div></div>
+  <div class="card"><h2>초기화</h2><p class="muted">모든 참가자와 기록을 지웁니다. RESET을 입력하세요.</p><div class="row"><input id="rs" type="text"><button class="bad" onclick="cmd('reset',{confirm:document.getElementById('rs').value})">초기화</button></div></div>`;
+  for (const [id, v] of Object.entries(keep)) { const el = document.getElementById(id); if (el && id !== "pin") el.value = v; }
+}
+if (pin) connect();
+render();
+</script></body></html>

@@ -2,6 +2,9 @@
 
 두뇌·심리 서바이벌 체험 사업용 게임과 도구.
 
+- `session-app/`: 오프라인 세션 운영 웹 (참가자 폰, 딜러 화면, 공개 보드, 메인게임 2종). 사용법은 session-app/README.md
+- `profile-test/`: 검사만 단독으로 해 보는 정적 페이지
+
 ## profile-test (사전 능력치 검사 프로토타입)
 
 `profile-test/index.html`을 브라우저로 열면 바로 실행됩니다. 서버나 설치가 필요 없습니다.

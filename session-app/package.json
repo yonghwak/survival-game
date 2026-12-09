@@ -1,0 +1,8 @@
+{
+  "name": "survival-session-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "오프라인 서바이벌 세션용 웹. 딜러 노트북에서 서버를 켜고 참가자는 폰 브라우저로 접속한다.",
+  "scripts": { "start": "node server.js", "test": "node test/smoke.js" },
+  "engines": { "node": ">=18" }
+}

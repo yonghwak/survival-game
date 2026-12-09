@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공개 보드</title><link rel="stylesheet" href="style.css">
+<style>main{max-width:1400px} body{font-size:18px} table{font-size:18px} h1{font-size:30px} .big{font-size:22px}</style></head>
+<body><main id="app"></main>
+<script src="rules.js"></script>
+<script>
+const $app = document.getElementById("app"); let V = null;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const es = new EventSource("/api/events?kind=board"); es.onmessage = e => { V = JSON.parse(e.data); render(); };
+function game() {
+  const g = V.game; if (!g) return "";
+  if (g.type === "majority") return `<div class="card"><h2>다수결 협력 ${g.open ? `${g.round}/${g.rounds}R · 제출 ${g.submitted}/${g.eligible}` : "종료"}</h2>
+    <table>${g.history.map(h => `<tr><td>${h.round}R</td><td>협력 ${h.coop}</td><td>독식 ${h.take}</td><td><b>${h.success ? "과반 협력 성공" : "실패"}</b></td></tr>`).join("")}</table></div>`;
+  if (g.type === "blackwhite") return `<div class="card"><h2>흑과 백: ${esc(g.aName)} ${g.score.a} : ${g.score.b} ${esc(g.bName)} ${g.over ? "(종료)" : `· ${g.round}R`}</h2>
+    <div style="display:flex;gap:10px;align-items:flex-start"><div style="padding-top:22px"><div style="height:52px;line-height:44px">${esc(g.aName)}</div><div style="height:52px;line-height:44px">${esc(g.bName)}</div></div>${g.history.map((h, i) => `<div style="text-align:center"><div class="muted">${i + 1}R</div>
+      <div class="tile ${h.aColor === "흑" ? "black" : "white"}" style="margin:4px auto;width:44px"></div><div class="tile ${h.bColor === "흑" ? "black" : "white"}" style="margin:4px auto;width:44px"></div>
+      <div class="muted">${h.win === "draw" ? "무" : h.win === "a" ? esc(g.aName) : esc(g.bName)}</div></div>`).join("")}</div></div>`;
+  return "";
+}
+function render() {
+  if (!V) return;
+  const r = V.reveal;
+  $app.innerHTML = `<div class="row" style="justify-content:space-between"><h1 style="flex:0;white-space:nowrap">서바이벌 세션</h1>
+    <span class="phase big" style="flex:0;white-space:nowrap">${esc(V.phaseLabel)}</span></div>
+    <p class="muted big">참가 주소: ${location.origin}</p>
+    ${game()}
+    ${r ? `<div class="card"><h2>비밀 공개</h2><table><tr><th>이름</th><th>칩</th><th>동행</th><th>스킬</th><th>미션</th></tr>
+      ${r.players.map(p => `<tr><td>${esc(p.name)}</td><td><b>${p.chips}</b></td><td>${p.mates.map(esc).join(", ") || "-"}</td><td>${esc(p.skill)}</td><td>${esc(p.mission)}</td></tr>`).join("")}</table>
+      <h3>정보 거래 내역</h3><div>${r.purchases.map(x => `${esc(x.buyer)} → ${esc(x.target)}의 ${esc(x.item)}`).join("<br>") || "없음"}</div></div>` : ""}
+    <div class="grid2" style="grid-template-columns:2fr 1fr"><div class="card"><h2>참가자</h2><table><tr><th>이름</th><th>두뇌</th><th>배짱</th><th>신뢰</th><th>공개된 정보</th></tr>
+    ${V.players.map(p => `<tr style="${p.alive ? "" : "opacity:.45"}"><td><b>${esc(p.name)}</b>${p.alive ? "" : ` <span class="tag out">탈락</span>`}${p.care ? ` <span class="muted">배려 ${p.care}</span>` : ""}</td>
+      ${p.pub ? `<td>${p.pub.brain}</td><td>${p.pub.guts}</td><td>${p.pub.trust} <span class="muted">${p.pub.svoType}</span></td>` : `<td colspan="3" class="muted">검사 중</td>`}
+      <td>${Object.entries(p.revealed).map(([k, v]) => `${RULES.INFO[k].label}: ${esc(v)}`).join("<br>")}</td></tr>`).join("")}</table></div>
+    <div class="card"><h2>소식</h2><div class="log" style="max-height:600px;font-size:16px">${V.log.slice().reverse().map(l => `<div>${esc(l.text)}</div>`).join("")}</div></div></div>`;
+}
+</script></body></html>

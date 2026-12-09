@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서바이벌 세션</title><link rel="stylesheet" href="style.css"></head>
+<body><main id="app"><p class="muted">불러오는 중…</p></main>
+<script src="rules.js"></script>
+<script>
+const $app = document.getElementById("app");
+let token = localStorage.getItem("sv_token");
+let V = null, es = null, draft = JSON.parse(localStorage.getItem("sv_draft") || "null") || { brain: [], risk: [], svo: [], self: [] };
+let testStep = 0, msg = "", lastResult = "", tab = "me";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const saveDraft = () => localStorage.setItem("sv_draft", JSON.stringify(draft));
+
+async function post(url, data) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const j = await r.json().catch(() => ({ error: "서버 응답 오류" }));
+  return j;
+}
+async function act(action, extra = {}) {
+  const j = await post("/api/act", { token, action, ...extra });
+  msg = j.error || ""; if (j.value) lastResult = j.value;
+  if (!j.error && action === "sell") lastResult = `공개 판매 완료: +${j.price}칩`;
+  render(); return j;
+}
+function connect() {
+  if (es) es.close();
+  es = new EventSource(`/api/events?kind=player&token=${token}`);
+  es.onmessage = e => { V = JSON.parse(e.data); render(); };
+  es.onerror = () => { if (es.readyState === 2) { localStorage.removeItem("sv_token"); token = null; render(); } };
+}
+
+// ---------- 입장 ----------
+function joinView() {
+  return `<h1>서바이벌 세션</h1><div class="card"><h2>입장</h2>
+  <p class="muted">닉네임은 게임 내내 쓰입니다. 같이 온 사람이 있으면 셋이 똑같은 동행 코드를 적으세요(최대 3명). 동행 여부는 비밀입니다.</p>
+  <h3>닉네임</h3><input id="nm" type="text" maxlength="12">
+  <h3>동행 코드 (선택)</h3><input id="grp" type="text" maxlength="20" placeholder="예: 우리셋">
+  <div class="err">${esc(msg)}</div><button class="full" onclick="join()">입장하기</button></div>`;
+}
+async function join() {
+  const j = await post("/api/join", { name: document.getElementById("nm").value, group: document.getElementById("grp").value });
+  if (j.error) { msg = j.error; return render(); }
+  token = j.token; localStorage.setItem("sv_token", token); msg = ""; connect();
+}
+
+// ---------- 검사 ----------
+function testView() {
+  const R = RULES;
+  const steps = [
+    () => `<h2>1. 두뇌 <span class="tag pub">공개</span></h2><p class="muted">숫자나 글자 하나로 답하세요. 첫 느낌이 함정일 수 있어요.</p>` +
+      R.BRAIN.map((b, i) => `<h3>${i + 1}. ${b.q}</h3><input type="text" value="${esc(draft.brain[i] || "")}" oninput="draft.brain[${i}]=this.value;saveDraft()">`).join(""),
+    () => `<h2>2. 배짱 <span class="tag pub">공개</span></h2><p class="muted">각 줄에서 하나를 고르세요.</p>` +
+      R.RISK.map((c, i) => `<h3>${i + 1}.</h3><div class="pick">
+        <label><input type="radio" name="r${i}" ${draft.risk[i] === "safe" ? "checked" : ""} onchange="draft.risk[${i}]='safe';saveDraft()">확정 ${c}칩</label>
+        <label><input type="radio" name="r${i}" ${draft.risk[i] === "gamble" ? "checked" : ""} onchange="draft.risk[${i}]='gamble';saveDraft()">50% 확률 20칩</label></div>`).join(""),
+    () => `<h2>3. 신뢰 <span class="tag pub">공개</span></h2><p class="muted">익명의 상대와 점수를 나눈다면? 위는 내 점수, 아래 작은 글씨는 상대 점수입니다.</p>` +
+      R.SVO.map((opts, i) => `<h3>${i + 1}.</h3><div class="opts">${opts.map((o, j) => `<label><input type="radio" name="s${i}" ${draft.svo[i] === j ? "checked" : ""} onchange="draft.svo[${i}]=${j};saveDraft()">${o[0]}<small>${o[1]}</small></label>`).join("")}</div>`).join(""),
+    () => `<h2>4. 나에 대해 <span class="tag priv">비공개</span></h2><p class="muted">1 전혀 아니다 · 5 매우 그렇다</p>` +
+      R.SELF.map((s, i) => `<h3>${i + 1}. ${s.t}</h3><div class="likert">${[1, 2, 3, 4, 5].map(v => `<label><input type="radio" name="l${i}" ${draft.self[i] === v ? "checked" : ""} onchange="draft.self[${i}]=${v};saveDraft()">${v}</label>`).join("")}</div>`).join(""),
+  ];
+  return `<h1>능력치 검사 <span class="muted">${testStep + 1}/4</span></h1>
+    <p class="muted">공개 스탯(두뇌·배짱·신뢰)이 높을수록 시작 칩은 적고 스킬 카드는 강해집니다.</p>
+    <div class="card">${steps[testStep]()}<div class="err">${esc(msg)}</div>
+    <div class="row">${testStep ? `<button class="ghost" onclick="testStep--;msg='';render()">이전</button>` : ""}
+    <button onclick="nextTest()">${testStep < 3 ? "다음" : "제출"}</button></div></div>`;
+}
+function nextTest() {
+  const R = RULES, d = draft;
+  const ok = [
+    () => R.BRAIN.every((_, i) => String(d.brain[i] || "").trim()),
+    () => R.RISK.every((_, i) => d.risk[i]),
+    () => R.SVO.every((_, i) => Number.isInteger(d.svo[i])),
+    () => R.SELF.every((_, i) => d.self[i]),
+  ][testStep]();
+  if (!ok) { msg = "모든 문항에 답하세요."; return render(); }
+  msg = "";
+  if (testStep < 3) { testStep++; render(); window.scrollTo(0, 0); return; }
+  act("test", { answers: d }).then(j => { if (!j.error) localStorage.removeItem("sv_draft"); });
+}
+
+// ---------- 본 화면 ----------
+function nameOf(id) { return V.players.find(p => p.id === id)?.name || "?"; }
+function meCard() {
+  const m = V.me;
+  return `<div class="card"><div class="row"><div><h2>${esc(m.name)} ${m.alive ? "" : `<span class="tag out">탈락</span>`}</h2>
+    <span class="muted">신뢰 유형 ${esc(m.svoType)}</span></div><div style="text-align:right"><div class="muted">내 칩</div><div class="chipbig">${m.chips}</div></div></div>
+    ${RULES.STATS.map(s => `<div class="stat"><span>${s.label}<span class="tag ${s.pub ? "pub" : "priv"}">${s.pub ? "공개" : m.sold[s.key] ? "공개함" : "비공개"}</span></span><b>${m.stats[s.key]}</b></div>`).join("")}
+    <div class="stat"><span>스킬 카드</span><b>${esc(m.skill)}</b></div>
+    <div class="stat"><span>비밀 미션</span><b>${esc(m.mission)}</b></div>
+    <h3>칩 기록</h3><div class="log">${m.chipLog.slice().reverse().map(c => `<div>${c.d > 0 ? "+" : ""}${c.d} · ${esc(c.why)}</div>`).join("")}</div></div>`;
+}
+function gameCard() {
+  const g = V.game; if (!g) return "";
+  if (g.type === "majority") {
+    const last = g.history[g.history.length - 1];
+    return `<div class="card"><h2>메인게임: 다수결 협력 ${g.open ? `${g.round}/${g.rounds}R` : "(종료)"}</h2>
+      <p class="muted">과반이 협력하면 협력 +2칩, 독식 +4칩. 과반이 안 되면 협력 −1칩, 독식 0칩. 미제출 −1칩.</p>
+      ${last ? `<p>지난 라운드: 협력 ${last.coop} / 독식 ${last.take} → <b>${last.success ? "성공" : "실패"}</b></p>` : ""}
+      ${g.open && g.canPlay ? `<div class="grid2"><button class="${g.mine === "coop" ? "" : "ghost"}" onclick="act('majority',{choice:'coop'})">협력</button>
+        <button class="${g.mine === "take" ? "" : "ghost"}" onclick="act('majority',{choice:'take'})">독식</button></div>
+        <p class="muted">제출 ${g.submitted}/${g.eligible} · 딜러가 마감하기 전까지 바꿀 수 있어요.</p>` : ""}</div>`;
+  }
+  if (g.type === "blackwhite") {
+    const hist = g.history.map((h, i) => `<tr><td>${i + 1}R</td><td>${h.aColor}${g.side === "a" ? ` (${g.myHistory[i]})` : ""}</td><td>${h.bColor}${g.side === "b" ? ` (${g.myHistory[i]})` : ""}</td><td>${h.win === "draw" ? "무" : h.win === "a" ? esc(g.aName) : esc(g.bName)}</td></tr>`).join("");
+    const mySub = g.side && g.submitted[g.side];
+    return `<div class="card"><h2>데스매치: 흑과 백 ${g.over ? "(종료)" : `${g.round}R`}</h2>
+      <p class="muted">0~8 타일을 한 번씩 냅니다. 큰 수가 1점. 상대에게는 흑(짝수)·백(홀수)만 보입니다. 5점 선취 승.</p>
+      <p><b>${esc(g.aName)}</b> ${g.score.a} : ${g.score.b} <b>${esc(g.bName)}</b>${g.over ? ` → ${g.winner ? esc(nameOf(g.winner)) + " 승리" : "무승부"}` : ""}</p>
+      <table><tr><th></th><th>${esc(g.aName)}</th><th>${esc(g.bName)}</th><th>승</th></tr>${hist}</table>
+      ${g.side && !g.over ? (mySub ? `<p class="muted">제출 완료. 상대를 기다리는 중…</p>` :
+        `<h3>낼 타일</h3><div class="tiles">${[0,1,2,3,4,5,6,7,8].map(t => { const has = g.myTiles.includes(t);
+          return `<div class="tile ${t % 2 ? "white" : "black"} ${has ? "" : "used"}" ${has ? `onclick="if(confirm('${t}을(를) 낼까요?'))act('bw',{tile:${t}})"` : ""}>${t}</div>`; }).join("")}</div>`) : ""}</div>`;
+  }
+  return "";
+}
+function marketCard() {
+  const m = V.me, trade = V.phase === "trade";
+  const others = V.players.filter(p => p.id !== m.id && p.pub);
+  return `<div class="card"><h2>정보 시장 ${trade ? "" : `<span class="tag out">거래 시간에만</span>`}</h2>
+    <p class="muted">칩은 딜러에게 내고 사라집니다. 누가 누구 정보를 샀는지는 아무도 모릅니다.</p>
+    <h3>남의 정보 사기 (비공개)</h3>
+    <div class="row"><select id="tgt">${others.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>
+      <select id="itm">${Object.entries(RULES.INFO).map(([k, v]) => `<option value="${k}">${v.label} (${v.price}칩)</option>`).join("")}</select></div>
+    <button class="full" style="margin-top:8px" ${trade ? "" : "disabled"} onclick="act('buy',{target:document.getElementById('tgt').value,item:document.getElementById('itm').value})">구매</button>
+    ${lastResult ? `<p>결과: <b>${esc(lastResult)}</b></p>` : ""}
+    <h3>내가 산 정보</h3>${m.bought.length ? `<table>${m.bought.map(b => `<tr><td>${esc(b.target)}</td><td>${esc(b.item)}</td><td><b>${esc(b.value)}</b></td></tr>`).join("")}</table>` : `<p class="muted">아직 없음</p>`}
+    <h3>내 정보 공개 판매 (모두에게 공개됨)</h3>
+    <p class="muted">받는 칩 = 1 + 지금까지 그 정보를 산 사람 수. 항목마다 한 번만.</p>
+    ${Object.entries(RULES.INFO).map(([k, v]) => `<div class="stat"><span>${v.label}</span>${m.sold[k] ? `<span class="muted">공개함</span>` :
+      `<button class="small" ${trade ? "" : "disabled"} onclick="if(confirm('${v.label}을(를) 모두에게 공개하고 ${m.sellPrice[k]}칩을 받을까요?'))act('sell',{item:'${k}'})">${m.sellPrice[k]}칩에 공개</button>`}</div>`).join("")}
+  </div>
+  <div class="card"><h2>무작위 기부</h2><p class="muted">칩은 원하는 사람에게 줄 수 없고, 무작위 생존자 한 명에게만 갑니다. 1칩당 고른 숨은 스탯 +5, 배려 +1(공개).</p>
+    <div class="row"><input id="dn" type="number" min="1" value="1"><select id="ds"><option value="social">사교</option><option value="scheme">책략</option><option value="mental">멘탈</option></select></div>
+    <button class="full ghost" style="margin-top:8px" onclick="if(confirm('정말 기부할까요?'))act('donate',{amount:Number(document.getElementById('dn').value),stat:document.getElementById('ds').value})">기부하기</button></div>
+  ${!m.alive ? `<div class="card"><h2>부활전</h2><p class="muted">참가비 ${RULES.REVIVAL_FEE}칩. 부활전 시간에만 신청할 수 있어요.</p>
+    ${m.revival ? "<p>신청 완료</p>" : `<button class="full" ${V.phase === "revival" ? "" : "disabled"} onclick="act('revive')">부활전 신청</button>`}</div>` : ""}`;
+}
+function boardCard() {
+  return `<div class="card"><h2>참가자 공개 정보</h2><table><tr><th>이름</th><th>두뇌</th><th>배짱</th><th>신뢰</th><th>공개된 정보</th></tr>
+    ${V.players.map(p => `<tr><td>${esc(p.name)}${p.alive ? "" : ` <span class="tag out">탈락</span>`}${p.care ? ` <span class="muted">배려${p.care}</span>` : ""}</td>
+    ${p.pub ? `<td>${p.pub.brain}</td><td>${p.pub.guts}</td><td>${p.pub.trust}<br><span class="muted">${p.pub.svoType}</span></td>` : `<td colspan="3" class="muted">검사 중</td>`}
+    <td>${Object.entries(p.revealed).map(([k, v]) => `${RULES.INFO[k].label}: ${esc(v)}`).join("<br>")}</td></tr>`).join("")}</table>
+    <h3>소식</h3><div class="log">${V.log.slice().reverse().map(l => `<div>${esc(l.text)}</div>`).join("")}</div></div>`;
+}
+function revealCard() {
+  const r = V.reveal; if (!r) return "";
+  return `<div class="card"><h2>비밀 공개</h2><table><tr><th>이름</th><th>칩</th><th>동행</th><th>스킬</th><th>미션</th></tr>
+    ${r.players.map(p => `<tr><td>${esc(p.name)}</td><td>${p.chips}</td><td>${p.mates.map(esc).join(", ") || "-"}</td><td>${esc(p.skill)}</td><td>${esc(p.mission)}</td></tr>`).join("")}</table>
+    <h3>정보 거래 내역</h3>${r.purchases.map(x => `<div class="muted">${esc(x.buyer)} → ${esc(x.target)}의 ${esc(x.item)}</div>`).join("") || `<p class="muted">없음</p>`}</div>`;
+}
+function mainView() {
+  const tabs = { me: "나", game: "게임", market: "거래", board: "보드" };
+  const body = V.phase === "reveal" ? revealCard() + meCard() :
+    tab === "me" ? meCard() : tab === "game" ? (gameCard() || `<div class="card muted">진행 중인 게임이 없습니다.</div>`) : tab === "market" ? marketCard() : boardCard();
+  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1 style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(V.me.name)}</h1><span class="phase" style="white-space:nowrap">${esc(V.phaseLabel)}</span></div>
+    <div class="row" style="margin-top:10px">${Object.entries(tabs).map(([k, v]) => `<button class="${tab === k ? "" : "ghost"} small" onclick="tab='${k}';msg='';render()">${v}${k === "game" && V.game ? " •" : ""}</button>`).join("")}</div>
+    <div class="err">${esc(msg)}</div>${body}`;
+}
+function render() {
+  const focus = document.activeElement?.id;
+  const keep = {}; for (const id of ["tgt", "itm", "dn", "ds", "nm", "grp"]) { const el = document.getElementById(id); if (el) keep[id] = el.value; }
+  if (!token) $app.innerHTML = joinView();
+  else if (!V) $app.innerHTML = `<p class="muted">연결 중…</p>`;
+  else if (!V.me.tested) $app.innerHTML = testView();
+  else $app.innerHTML = mainView();
+  for (const [id, v] of Object.entries(keep)) { const el = document.getElementById(id); if (el) el.value = v; }
+  if (focus && document.getElementById(focus)) document.getElementById(focus).focus();
+}
+// 검사 중 입력칸을 다시 그리면 키보드가 닫히므로, 검사 화면에서는 서버 갱신으로 다시 그리지 않는다
+const _render = render;
+render = function () { if (V && !V.me.tested && document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.type === "text") return; _render(); };
+if (token) connect();
+render();
+</script></body></html>
