@@ -84,6 +84,17 @@ const SELF = [
   { k:"mental", t:"쉽게 속상해진다.", r:1 },
   { k:"mental", t:"우울한 기분을 느끼는 일이 드물다." },
 ];
+const SKILLS = {
+  brain: ["룰 선공개: 다음 게임 규칙을 5분 먼저 본다", "룰 선공개+: 다음 게임 규칙을 10분 먼저 보고 운영자에게 질문 1개"],
+  guts:  ["올인: 한 게임의 칩 베팅 결과를 2배로", "올인+: 한 게임의 칩 베팅 결과를 3배로"],
+  trust: ["보증: 다른 참가자와의 약속 1개를 운영자가 강제로 지키게 한다", "보증+: 약속 2개를 강제로 지키게 한다"],
+};
+const MISSIONS = [
+  "동행이 있는 사람 2명을 맞히면 +15칩",
+  "게임 종료 때 칩이 가장 많은 사람과 같은 편이면 +10칩",
+  "책략 점수가 가장 높은 사람을 탈락시키는 투표에 참여하면 +10칩",
+  "스킬 카드가 '보증'인 사람과 약속을 맺으면 +10칩",
+];
 const LIKERT = ["전혀 아니다","아니다","보통","그렇다","매우 그렇다"];
 
 // ---------- 상태 ----------
@@ -110,7 +121,7 @@ function radio(name, val, cur) { return `name="${name}" value="${val}" ${String(
 
 const VIEWS = {
   intro: () => `<div class="card"><h2>시작 전에</h2>
-    <p class="muted">신뢰·배짱 파트의 선택은 실제 시작 칩에 반영됩니다. 좋아 보이려고 고르면 칩이 줄 수 있어요.</p>
+    <p class="muted">공개 스탯이 높을수록 시작 칩은 적게, 스킬 카드는 강하게 받습니다. 일부러 낮게 받으면 칩은 늘지만 스킬이 약해집니다.</p>
     <div class="q"><p>닉네임</p><input type="text" id="name" value="${S.name}" oninput="S.name=this.value" placeholder="게임에서 쓸 이름"></div>
     ${nav(true,false,"검사 시작")}</div>`,
   brain: () => `<div class="card"><h2>1. 두뇌 <span class="tag pub">공개</span></h2>
@@ -118,13 +129,13 @@ const VIEWS = {
     ${BRAIN.map((b,i)=>`<div class="q"><p>${i+1}. ${b.q}</p><input type="text" value="${S.brain[i]??""}" oninput="S.brain[${i}]=this.value"></div>`).join("")}
     ${nav()}</div>`,
   risk: () => `<div class="card"><h2>2. 배짱 <span class="tag pub">공개</span></h2>
-    <p class="muted">각 줄에서 하나를 고르세요. 이 중 한 줄을 무작위로 뽑아 실제 칩으로 지급합니다.</p>
+    <p class="muted">각 줄에서 하나를 고르세요. 고른 결과로 배짱 점수가 정해집니다.</p>
     ${RISK.map((c,i)=>`<div class="q"><p>${i+1}.</p><div class="row2">
       <label><input type="radio" ${radio("r"+i,"safe",S.risk[i])} onchange="S.risk[${i}]='safe'">확정 ${c}칩</label>
       <label><input type="radio" ${radio("r"+i,"gamble",S.risk[i])} onchange="S.risk[${i}]='gamble'">50% 확률로 20칩</label></div></div>`).join("")}
     ${nav()}</div>`,
   svo: () => `<div class="card"><h2>3. 신뢰 <span class="tag pub">공개</span></h2>
-    <p class="muted">무작위로 정해진 익명의 참가자와 점수를 나눕니다. 위 숫자는 나, 아래(작은 글씨)는 상대가 받는 점수입니다. 내 점수 합계가 시작 칩에 반영됩니다.</p>
+    <p class="muted">무작위로 정해진 익명의 참가자와 점수를 나눕니다. 위 숫자는 나, 아래(작은 글씨)는 상대가 받는 점수입니다. 고른 분배로 신뢰 점수와 유형이 정해집니다.</p>
     ${SVO.map((opts,i)=>`<div class="q"><p>${i+1}.</p><div class="opts">${opts.map((o,j)=>`<label><input type="radio" ${radio("s"+i,j,S.svo[i])} onchange="S.svo[${i}]=${j}">${o[0]}<small>${o[1]}</small></label>`).join("")}</div></div>`).join("")}
     ${nav()}</div>`,
   self: () => `<div class="card"><h2>4. 나에 대해 <span class="tag priv">비공개</span></h2>
@@ -134,8 +145,12 @@ const VIEWS = {
   result: () => { const r = score(); return `<div class="card"><h2>${esc(S.name)}의 능력치 카드</h2>
     ${radar(r.stats)}
     ${r.stats.map(s=>`<div class="stat"><span>${s.label}<span class="tag ${s.pub?"pub":"priv"}">${s.pub?"공개":"비공개"}</span></span><b>${s.v}</b></div>`).join("")}
-    <p class="muted" style="margin-top:12px">신뢰 유형: <b>${r.svoType}</b> (SVO 각도 ${r.angle.toFixed(1)}°) · 시작 칩: <b>${r.chips}</b>
-    (신뢰 ${r.chipSvo} + 배짱 추첨 ${r.chipRisk}${r.riskNote})</p>
+    <p class="muted" style="margin-top:12px">신뢰 유형: <b>${r.svoType}</b> (SVO 각도 ${r.angle.toFixed(1)}°)</p>
+    <div class="card" style="border-color:#b38cdb"><h2>비밀 봉투 <span class="tag priv">본인만</span></h2>
+    <div class="stat"><span>시작 칩</span><b>${r.chips}</b></div>
+    <div class="stat"><span>스킬 카드</span><b style="text-align:right;max-width:65%">${r.skill}</b></div>
+    <div class="stat"><span>비밀 미션</span><b style="text-align:right;max-width:65%">${r.mission}</b></div>
+    <p class="muted">공개 스탯이 높을수록 칩은 적고 스킬은 강합니다. 칩에는 무작위 값이 섞여 있어 남이 정확히 계산할 수 없습니다.</p></div>
     <p class="muted">운영자용 데이터</p><pre>${esc(JSON.stringify({name:S.name, ...r, raw:{brain:S.brain,risk:S.risk,svo:S.svo,self:S.self}}))}</pre>
     <div class="nav"><button class="secondary" onclick="go(-1)">이전</button><button onclick="location.reload()">처음부터</button></div></div>`; },
 };
@@ -161,12 +176,6 @@ function score() {
   const trust = clamp(Math.round((angle+16.26)/(61.39+16.26)*100));
   const selfAvg = k => { const items = SELF.map((s,i)=>[s,i]).filter(([s])=>s.k===k);
     const avg = items.reduce((a,[s,i])=>a+(s.r?6-S.self[i]:S.self[i]),0)/items.length; return clamp(Math.round((avg-1)/4*100)); };
-  // 칩: 신뢰 파트 내 점수 합을 10으로 나눔 + 배짱 한 줄 추첨
-  const chipSvo = Math.round(picks.reduce((a,p)=>a+p[0],0)/10);
-  const line = Math.floor(Math.random()*RISK.length);
-  let chipRisk, riskNote;
-  if (S.risk[line]==="safe") { chipRisk = RISK[line]; riskNote = `, ${line+1}번 줄 확정`; }
-  else { const win = Math.random()<0.5; chipRisk = win?20:0; riskNote = `, ${line+1}번 줄 도박 ${win?"성공":"실패"}`; }
   const stats = [
     { key:"brain", label:"두뇌", v:Math.round(brainRaw/BRAIN.length*100), pub:true },
     { key:"guts", label:"배짱", v:Math.round(gambles/RISK.length*100), pub:true },
@@ -175,7 +184,15 @@ function score() {
     { key:"scheme", label:"책략", v:selfAvg("scheme"), pub:false },
     { key:"mental", label:"멘탈", v:selfAvg("mental"), pub:false },
   ];
-  return { stats, angle, svoType, chips:chipSvo+chipRisk, chipSvo, chipRisk, riskNote };
+  // v2 핸디캡: 공개 스탯 합이 높을수록 칩은 적게, 랜덤 0~20을 섞어 역산을 막음 (30~80칩)
+  const pubSum = stats.filter(s=>s.pub).reduce((a,s)=>a+s.v,0);
+  const chipBase = 30 + Math.round((300-pubSum)/10);
+  const chipRand = Math.floor(Math.random()*21);
+  // 스킬: 가장 높은 공개 스탯, 70점 이상이면 강화판
+  const top = stats.filter(s=>s.pub).reduce((a,b)=>b.v>a.v?b:a);
+  const skill = SKILLS[top.key][top.v>=70?1:0];
+  const mission = MISSIONS[Math.floor(Math.random()*MISSIONS.length)];
+  return { stats, angle, svoType, chips:chipBase+chipRand, chipBase, chipRand, skill, mission };
 }
 function clamp(v){ return Math.max(0, Math.min(100, v)); }
 function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
