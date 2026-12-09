@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서바이벌 세션 체험판</title>
+<meta name="claude:search" content="AI 참가자 7명과 함께하는 두뇌·심리 서바이벌 게임 체험판. 능력치 검사로 시작 칩과 스킬을 받고, 다수결 협력 게임과 흑과 백 데스매치, 정보 시장 거래를 거쳐 결승까지 살아남는다. 어두운 게임쇼 테이블 같은 화면에 금색 칩과 흑백 타일이 놓인다. 데스게임, 소셜 디덕션, 마피아류 파티 게임과 비슷하다.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Black+Han+Sans&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 긴장감 있는 심야 게임쇼, 짧고 단정한 진행자 말투
+   IDEA: 딜러 테이블 위에 놓인 칩과 봉투, 흑백 타일
+   PICTURE: 지금 할 일(검사·선택·타일)이 곧 화면의 중심, 위에는 내 칩 더미
+   COLOUR and TYPE: 깊은 녹흑 펠트 바탕, 금색 칩, 흑/백 타일, 탈락은 붉은 점. 제목 Black Han Sans, 본문 Gowun Dodum
+   LAYOUT: 상단 상태줄(단계·칩), 가운데 무대 카드 한 장, 아래 참가자 줄 */
+:root{color-scheme:dark;--bg:#0c1512;--felt:#12211c;--card:#182a24;--line:#2a4038;--ink:#ecf1ee;--mut:#9db0a8;--gold:#e7b84a;--red:#ef6a5a;--pub:#6cc3ad;--priv:#b99be0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#1d3a31,var(--bg));color:var(--ink);font:16px/1.6 "Gowun Dodum",system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:16px 14px 60px}
+h1,h2,.disp{font-family:"Black Han Sans","Gowun Dodum",sans-serif;font-weight:400;letter-spacing:.01em;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,7vw,46px)}h2{font-size:24px;margin-bottom:6px}h3{font-size:16px;margin:14px 0 6px}
+.mut{color:var(--mut);font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.pill{background:var(--gold);color:#1b1405;border-radius:999px;padding:4px 12px;font-size:14px;font-weight:700;white-space:nowrap}
+.card{background:linear-gradient(180deg,var(--card),var(--felt));border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 10px 30px #0006}
+button{font:inherit;font-weight:700;background:var(--gold);color:#1b1405;border:0;border-radius:12px;padding:11px 16px;min-height:44px;cursor:pointer}
+button.gh{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:400}
+button:disabled{opacity:.35;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.full{width:100%}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+input[type=text],input[type=number],select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0a120f;color:var(--ink);min-height:44px}
+.opts{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px}
+.opts label,.lk label,.pk label{text-align:center;border:1px solid var(--line);border-radius:8px;padding:7px 2px;font-size:13px;cursor:pointer}
+.opts small{display:block;color:var(--mut);font-size:11px}
+.lk,.pk{display:flex;gap:5px}.lk label,.pk label{flex:1}
+input[type=radio]{position:absolute;opacity:0;pointer-events:none}
+label:has(input:checked){background:var(--gold);color:#1b1405;border-color:var(--gold)}label:has(input:checked) small{color:#4a3a10}
+.stat{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}.stat b{text-align:right}
+.tag{font-size:12px;padding:1px 7px;border-radius:6px;margin-left:5px;white-space:nowrap;color:#0c1512}.tag.p{background:var(--pub)}.tag.s{background:var(--priv)}.tag.x{background:var(--red)}
+.chips{display:flex;align-items:flex-end;gap:2px;height:46px}
+.chip{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe7a3,var(--gold) 55%,#8a6514);border:2px dashed #fff6;box-shadow:0 2px 0 #5a420c}
+.big{font-family:"Black Han Sans",sans-serif;font-size:44px;color:var(--gold);line-height:1}
+.seats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.seat{border:1px solid var(--line);border-radius:12px;padding:8px;font-size:13px;background:#0a120f88}
+.seat b{display:block;font-size:15px}.seat.out{opacity:.4}.seat.me{border-color:var(--gold)}
+.tiles{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
+.tile{aspect-ratio:1;border-radius:9px;font:700 20px/1 system-ui;display:flex;align-items:center;justify-content:center;border:2px solid var(--line);cursor:pointer;min-height:36px}
+.tile.b{background:#050505;color:#fff}.tile.w{background:#f3f1ea;color:#111}.tile.used{opacity:.12;cursor:default}
+.mini{width:26px;height:26px;border-radius:6px;display:inline-block;border:1px solid #fff4;vertical-align:middle}
+.log{font-size:14px;color:var(--mut);max-height:200px;overflow:auto}.log div{padding:3px 0;border-bottom:1px dashed var(--line)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.err{color:var(--red);min-height:20px;font-size:14px}
+.res{font-size:20px;margin:8px 0}
+@media(max-width:600px){.seats{grid-template-columns:repeat(2,minmax(0,1fr))}.opts label{font-size:11px;padding:6px 0}}
+@media(prefers-reduced-motion:no-preference){.card{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style></head><body><main id="app"><h1>서바이벌 세션</h1><p class="mut">불러오는 중…</p></main>
+<script>
+{
+const R = Math.random, pick = a => a[Math.floor(R() * a.length)], clamp = v => Math.max(0, Math.min(100, v));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const BRAIN = [
+    { q: "펜과 지우개를 합쳐 1,500원입니다. 펜이 지우개보다 1,000원 비쌉니다. 지우개는 얼마인가요? (원)", a: "250" },
+    { q: "5명이 5분 동안 상자 5개를 포장합니다. 100명이 상자 100개를 포장하려면 몇 분이 걸릴까요?", a: "5" },
+    { q: "어떤 소문을 아는 사람이 1시간마다 두 배가 되어, 10시간 만에 학교 전체가 알게 됐습니다. 학교의 절반이 알게 된 건 몇 시간째일까요?", a: "9" },
+    { q: "달리기 경주에서 2등을 추월했습니다. 지금 몇 등인가요?", a: "2" },
+    { q: "다음 수열의 빈칸은? 2, 6, 12, 20, 30, ( )", a: "42" },
+    { q: "A는 B보다 키가 크고, C는 A보다 크며, D는 B보다 작습니다. 가장 작은 사람은? (알파벳 한 글자)", a: "D" },
+  ];
+  // 배짱: 확정 칩 vs 50% 확률로 20칩
+  const RISK = [4, 6, 8, 10, 12];
+  // 신뢰: SVO Slider 기본 6문항 (Murphy, Ackermann & Handgraaf, 2011) 양 끝값을 9단계로 보간
+  const SVO_ENDS = [
+    [[85, 85], [85, 15]], [[85, 15], [100, 50]], [[50, 100], [85, 85]],
+    [[50, 100], [85, 15]], [[100, 50], [50, 100]], [[100, 50], [85, 85]],
+  ];
+  const SVO = SVO_ENDS.map(([[s1, o1], [s2, o2]]) =>
+    Array.from({ length: 9 }, (_, i) => [Math.round(s1 + (s2 - s1) * i / 8), Math.round(o1 + (o2 - o1) * i / 8)]));
+  // 자기보고 1~5, r = 역채점. 사교·멘탈은 IPIP 공개 문항(Mini-IPIP) 번역, 책략은 새로 작성.
+  const SELF = [
+    { k: "social", t: "모임에서 분위기를 띄우는 편이다." },
+    { k: "social", t: "말을 많이 하지 않는 편이다.", r: 1 },
+    { k: "social", t: "모임에서 여러 사람과 두루 이야기한다." },
+    { k: "social", t: "사람들 사이에서 뒤에 물러나 있는 편이다.", r: 1 },
+    { k: "scheme", t: "목표를 위해서라면 잠깐 손해 보는 척도 할 수 있다." },
+    { k: "scheme", t: "내 진짜 계획은 끝까지 숨기는 편이다." },
+    { k: "scheme", t: "상대에 따라 다른 말을 해서 원하는 걸 얻은 적이 있다." },
+    { k: "scheme", t: "규칙에 빈틈이 보이면 쓰는 편이다." },
+    { k: "mental", t: "기분이 자주 오르락내리락한다.", r: 1 },
+    { k: "mental", t: "대부분의 시간 동안 마음이 편안하다." },
+    { k: "mental", t: "쉽게 속상해진다.", r: 1 },
+    { k: "mental", t: "우울한 기분을 느끼는 일이 드물다." },
+  ];
+
+const SK = { brain: ["엿보기", "엿보기+"], guts: ["올인", "올인+"], trust: ["보증", "보증+"] };
+const SK_DESC = {
+  brain: ["다수결 한 라운드에서 다른 참가자의 협력 예정 수를 미리 본다 (1회)", "협력 예정 수를 미리 본다 (2회)"],
+  guts: ["다수결 한 라운드의 내 결과를 2배로 (1회)", "다수결 한 라운드의 내 결과를 3배로 (1회)"],
+  trust: ["과반 실패해도 협력 손실 −1을 막는다 (1회)", "협력 손실을 막는다 (2회)"],
+};
+const MISSIONS = [
+  { k: "mates", t: "동행이 있는 사람 2명을 맞히면 +3칩 (거래 시간에 지목)" },
+  { k: "final", t: "결승에 오르면 +2칩" },
+  { k: "scheme", t: "책략 점수가 가장 높은 사람이 결승 전에 탈락하면 +2칩" },
+  { k: "trustbuy", t: "'보증' 스킬을 가진 사람의 스킬 카드를 사면 +2칩" },
+];
+const INFO = { social: ["사교 점수", 2], scheme: ["책략 점수", 2], mental: ["멘탈 점수", 2], chips: ["칩 범위", 2], skill: ["스킬 카드", 3], companion: ["동행 여부", 3] };
+const BOTS = ["하린", "도윤", "서진", "민재", "유나", "태오", "지아"];
+const P_COOP = { "이타형": .9, "협력형": .75, "실리형": .5, "경쟁형": .25 };
+const svoType = a => a > 57.15 ? "이타형" : a > 22.45 ? "협력형" : a > -12.04 ? "실리형" : "경쟁형";
+const STEPS = [{ t: "maj", n: 1 }, { t: "trade", n: 1 }, { t: "elim", n: 1 }, { t: "maj", n: 2 }, { t: "trade", n: 2 }, { t: "elim", n: 2 }, { t: "revival" }, { t: "missions" }, { t: "final" }, { t: "reveal" }];
+const LABEL = { join: "입장", test: "능력치 검사", env: "비밀 봉투", maj: "다수결 협력", trade: "거래 시간", elim: "데스매치", revival: "부활전", missions: "미션 정산", final: "결승", reveal: "비밀 공개" };
+
+let G, draft, tstep = 0, err = "";
+function newGame() {
+  G = { phase: "join", step: -1, players: [], log: [], buys: [], buyCount: {}, maj: null, bw: null, guesses: [], lastBuy: "" };
+  draft = { brain: [], risk: [], svo: [], self: [] }; tstep = 0; err = "";
+}
+const me = () => G.players[0];
+const alive = () => G.players.filter(p => p.alive);
+const byId = id => G.players[id];
+function log(t) { G.log.unshift(t); }
+function chipsOf(p, d, why) { p.chips = Math.max(0, p.chips + d); if (p.id === 0 && d) log(`${d > 0 ? "+" : ""}${d}칩 · ${why}`); }
+function handicap(s) { return 5 + Math.round((300 - s.brain - s.guts - s.trust) / 50) + Math.floor(R() * 5); }
+function skillOf(s) { const k = ["brain", "guts", "trust"].reduce((x, y) => s[y] > s[x] ? y : x); const tier = s[k] >= 70 ? 1 : 0; return { k, tier, name: SK[k][tier], desc: SK_DESC[k][tier], uses: k === "trust" && tier ? 2 : k === "brain" && tier ? 2 : 1 }; }
+function infoValue(p, item) {
+  if (item === "chips") { const lo = Math.floor(p.chips / 5) * 5; return `${lo}~${lo + 4}칩`; }
+  if (item === "skill") return `${p.skill.name}: ${p.skill.desc}`;
+  if (item === "companion") return p.group ? "동행 있음" : "혼자 옴";
+  return `${p.stats[item]}점`;
+}
+
+// ---------- 입장 · 검사 ----------
+function start(name) {
+  G.players.push({ id: 0, name, bot: false, alive: true, group: null, revealed: {}, sold: {}, care: 0 });
+  const groups = [null, "A", "A", null, "B", "B", "B", null];
+  BOTS.forEach((n, i) => {
+    const angle = -16 + R() * 77;
+    const stats = { brain: Math.round(Math.floor(R() * 7) / 6 * 100), guts: Math.floor(R() * 6) * 20, trust: clamp(Math.round((angle + 16.26) / 77.65 * 100)),
+      social: 20 + Math.floor(R() * 70), scheme: 20 + Math.floor(R() * 70), mental: 20 + Math.floor(R() * 70) };
+    const p = { id: i + 1, name: n, bot: true, alive: true, group: groups[i + 1], stats, svoType: svoType(angle), revealed: {}, sold: {}, care: 0 };
+    p.chips = handicap(stats); p.skill = skillOf(stats); p.mission = pick(MISSIONS);
+    G.players.push(p);
+  });
+  G.phase = "test";
+}
+function submitTest() {
+  const a = draft, norm = v => String(v ?? "").replace(/[^0-9a-zA-Z]/g, "").toUpperCase();
+  const brain = Math.round(BRAIN.filter((b, i) => norm(a.brain[i]) === b.a).length / 6 * 100);
+  const guts = a.risk.filter(x => x === "gamble").length * 20;
+  const picks = SVO.map((o, i) => o[a.svo[i]]);
+  const ms = picks.reduce((s, p) => s + p[0], 0) / 6, mo = picks.reduce((s, p) => s + p[1], 0) / 6;
+  const angle = Math.atan2(mo - 50, ms - 50) * 180 / Math.PI;
+  const self = k => { const it = SELF.map((s, i) => [s, i]).filter(([s]) => s.k === k); return clamp(Math.round((it.reduce((s, [x, i]) => s + (x.r ? 6 - a.self[i] : a.self[i]), 0) / 4 - 1) / 4 * 100)); };
+  const p = me();
+  p.stats = { brain, guts, trust: clamp(Math.round((angle + 16.26) / 77.65 * 100)), social: self("social"), scheme: self("scheme"), mental: self("mental") };
+  p.svoType = svoType(angle); p.chips = handicap(p.stats); p.skill = skillOf(p.stats); p.mission = pick(MISSIONS); p.skillLeft = p.skill.uses;
+  log(`시작 칩 ${p.chips}칩 (핸디캡+무작위)`);
+  G.phase = "env";
+}
+function next() {
+  G.step++; const s = STEPS[G.step]; G.phase = s.t; err = "";
+  if (s.t === "maj") startMaj(s.n);
+  if (s.t === "trade") startTrade();
+  if (s.t === "elim") startElim();
+  if (s.t === "revival") startRevival();
+  if (s.t === "missions") settleMissions();
+  if (s.t === "final") startFinal();
+  render(); scrollTo(0, 0);
+}
+
+// ---------- 다수결 협력 ----------
+function startMaj(n) { G.maj = { n, round: 1, last: null, peek: null, boost: false, guard: false, plan: botPlan(null), done: false }; }
+function botPlan(last) {
+  const plan = {};
+  for (const p of alive()) if (p.bot) { let pc = P_COOP[p.svoType]; if (last) pc += last.success ? .05 : -.12; plan[p.id] = R() < pc ? "coop" : "take"; }
+  return plan;
+}
+function useSkill() {
+  const p = me(), m = G.maj; if (!p.skillLeft) return;
+  if (p.skill.k === "brain") m.peek = Object.values(m.plan).filter(x => x === "coop").length;
+  if (p.skill.k === "guts") m.boost = true;
+  if (p.skill.k === "trust") m.guard = true;
+  p.skillLeft--; log(`스킬 사용: ${p.skill.name}`);
+}
+function playMaj(choice) {
+  const m = G.maj, vals = { 0: choice, ...m.plan };
+  const ids = alive().map(p => p.id), coop = ids.filter(id => vals[id] === "coop").length, success = coop > ids.length / 2;
+  for (const id of ids) {
+    const p = byId(id); let d = vals[id] === "coop" ? (success ? 2 : -1) : (success ? 4 : 0);
+    if (id === 0) { if (m.guard && d < 0) d = 0; if (m.boost) d *= p.skill.tier ? 3 : 2; }
+    chipsOf(p, d, `다수결 ${m.n}-${m.round}R ${vals[id] === "coop" ? "협력" : "독식"}`);
+  }
+  m.last = { coop, take: ids.length - coop, success, mine: choice };
+  log(`다수결 ${m.n}-${m.round}R: 협력 ${coop} / 독식 ${ids.length - coop} → ${success ? "과반 협력 성공" : "실패"}`);
+  m.peek = null; m.boost = false; m.guard = false;
+  if (m.round >= 3) m.done = true; else { m.round++; m.plan = botPlan(m.last); }
+  render();
+}
+
+// ---------- 거래 ----------
+function startTrade() {
+  for (const p of alive().filter(p => p.bot)) {
+    if (p.chips >= 6 && R() < .6) {
+      const t = pick(G.players.filter(x => x.id !== p.id)), item = pick(Object.keys(INFO));
+      if (G.buys.some(b => b.buyer === p.id && b.target === t.id && b.item === item)) continue;
+      chipsOf(p, -INFO[item][1]); G.buys.push({ buyer: p.id, target: t.id, item });
+      G.buyCount[t.id + item] = (G.buyCount[t.id + item] || 0) + 1;
+    }
+  }
+  G.lastBuy = "";
+}
+function buy(tid, item) {
+  const p = me(), t = byId(tid), price = INFO[item][1];
+  if (G.buys.some(b => b.buyer === 0 && b.target === tid && b.item === item)) return err = "이미 산 정보예요.";
+  if (p.chips < price) return err = `칩이 부족해요 (${price}칩).`;
+  chipsOf(p, -price, `정보 구매: ${t.name}의 ${INFO[item][0]}`);
+  G.buys.push({ buyer: 0, target: tid, item }); G.buyCount[tid + item] = (G.buyCount[tid + item] || 0) + 1;
+  G.lastBuy = `${t.name}의 ${INFO[item][0]}: ${infoValue(t, item)}`; err = "";
+}
+function sell(p, item) {
+  if (p.sold[item]) return;
+  const price = 1 + (G.buyCount[p.id + item] || 0);
+  p.sold[item] = true; p.revealed[item] = true; chipsOf(p, price, `내 ${INFO[item][0]} 공개 판매`);
+  log(`${p.name}이(가) 자신의 ${INFO[item][0]}을(를) 공개: ${infoValue(p, item)}`);
+}
+function donate(n) {
+  const p = me(); if (!(n >= 1) || p.chips < n) return err = "칩이 부족해요.";
+  const to = pick(alive().filter(x => x.id !== 0)); chipsOf(p, -n, "무작위 기부"); to.chips += n; p.care += n;
+  log(`${p.name}이(가) 누군가에게 ${n}칩을 기부했습니다 (배려 +${n})`); err = "";
+}
+function endTrade() {
+  for (const p of alive().filter(p => p.bot)) {
+    for (const item of Object.keys(INFO)) if (!p.sold[item] && (G.buyCount[p.id + item] || 0) >= 1 && R() < .35) sell(p, item);
+    if (p.chips > 8 && R() < .12) { const to = pick(alive().filter(x => x.id !== p.id)); p.chips--; to.chips++; p.care++; log(`${p.name}이(가) 누군가에게 1칩을 기부했습니다`); }
+  }
+  next();
+}
+
+// ---------- 흑과 백 ----------
+function startBW(a, b, kind) { G.bw = { a, b, kind, tiles: { a: [0,1,2,3,4,5,6,7,8], b: [0,1,2,3,4,5,6,7,8] }, score: { a: 0, b: 0 }, hist: [], over: false, winner: null }; }
+function bwRound(ta, tb) {
+  const g = G.bw; g.tiles.a = g.tiles.a.filter(x => x !== ta); g.tiles.b = g.tiles.b.filter(x => x !== tb);
+  const w = ta > tb ? "a" : tb > ta ? "b" : "d"; if (w !== "d") g.score[w]++;
+  g.hist.push({ ta, tb, w });
+  const left = 9 - g.hist.length;
+  if (g.score.a >= 5 || g.score.b >= 5 || g.score.a > g.score.b + left || g.score.b > g.score.a + left || !left) {
+    g.over = true;
+    g.winner = g.score.a > g.score.b ? g.a : g.score.b > g.score.a ? g.b : (byId(g.a).chips >= byId(g.b).chips ? g.a : g.b);
+    finishBW();
+  }
+}
+function botTile(tiles, round) {
+  // 초반엔 중간 숫자, 후반엔 남은 것 중 무작위. 큰 수를 아끼는 경향
+  const s = tiles.slice().sort((x, y) => x - y); const r = R();
+  if (r < .4) return s[Math.floor(s.length / 2)]; if (r < .6) return s[0]; return pick(s);
+}
+function playBW(t) {
+  const g = G.bw, side = g.a === 0 ? "a" : "b", other = side === "a" ? "b" : "a";
+  const bt = botTile(g.tiles[other]); side === "a" ? bwRound(t, bt) : bwRound(bt, t); render();
+}
+function watchBW() { const g = G.bw; while (!g.over) bwRound(botTile(g.tiles.a), botTile(g.tiles.b)); render(); }
+function finishBW() {
+  const g = G.bw, loser = g.winner === g.a ? g.b : g.a, W = byId(g.winner), L = byId(loser);
+  if (g.kind === "elim") { L.alive = false; log(`데스매치: ${W.name} 승리, ${L.name} 탈락 (${g.score.a}:${g.score.b})`); }
+  if (g.kind === "revival") { W.alive = true; log(`부활전: ${W.name} 부활!`); }
+  if (g.kind === "final") { log(`결승: ${W.name} 우승! 남은 ${W.chips}칩이 상금`); G.champion = W.id; }
+}
+function lowestTwo() {
+  return alive().slice().sort((x, y) => x.chips - y.chips || R() - .5).slice(0, 2);
+}
+function startElim() { const [a, b] = lowestTwo(); log(`칩 최하위 ${a.name}·${b.name} 데스매치`); startBW(a.id, b.id, "elim"); }
+function startRevival() {
+  const out = G.players.filter(p => !p.alive);
+  G.rev = { out: out.map(p => p.id), bots: out.filter(p => p.bot && p.chips >= 3 && R() < .7).map(p => p.id), decided: !out.some(p => p.id === 0) };
+  G.bw = null; if (G.rev.decided) resolveRevival();
+}
+function revivalChoice(apply) {
+  const p = me();
+  if (apply) { if (p.chips < 3) return err = "칩이 부족해요."; chipsOf(p, -3, "부활전 참가비"); G.rev.bots.unshift(0); }
+  G.rev.decided = true; resolveRevival(); render();
+}
+function resolveRevival() {
+  const ap = G.rev.bots; for (const id of ap) if (id !== 0) byId(id).chips -= 3;
+  if (ap.length >= 2) { log(`부활전: ${byId(ap[0]).name} vs ${byId(ap[1]).name}`); startBW(ap[0], ap[1], "revival"); }
+  else if (ap.length === 1) { byId(ap[0]).alive = true; log(`부활전: ${byId(ap[0]).name} 단독 신청으로 부활`); }
+  else log("부활전 신청자 없음");
+}
+function settleMissions() {
+  G.bw = null;
+  const topScheme = G.players.reduce((x, y) => y.stats.scheme > x.stats.scheme ? y : x);
+  const finalists = alive().slice().sort((x, y) => y.chips - x.chips).slice(0, 2).map(p => p.id);
+  G.missionRes = [];
+  for (const p of G.players) {
+    const k = p.mission.k; let ok = false;
+    if (k === "final") ok = finalists.includes(p.id);
+    if (k === "scheme") ok = !topScheme.alive && topScheme.id !== p.id;
+    if (k === "trustbuy") ok = G.buys.some(b => b.buyer === p.id && b.item === "skill" && byId(b.target).skill.k === "trust");
+    if (k === "mates") ok = p.bot ? R() < .3 : G.guesses.length === 2 && G.guesses.every(id => byId(id).group);
+    const bonus = ok ? (k === "mates" ? 3 : 2) : 0; if (bonus) chipsOf(p, bonus, `미션 성공: ${p.mission.t}`);
+    G.missionRes.push({ id: p.id, ok, bonus });
+  }
+  G.finalists = alive().slice().sort((x, y) => y.chips - x.chips).slice(0, 2).map(p => p.id);
+}
+function startFinal() { const [a, b] = G.finalists; log(`결승: ${byId(a).name} vs ${byId(b).name}`); startBW(a, b, "final"); }
+
+// ---------- 화면 ----------
+function chipPile(n) { return `<div class="chips" aria-label="${n}칩">${Array.from({ length: Math.min(n, 15) }, (_, i) => `<span class="chip" style="margin-bottom:${(i % 5) * 4}px"></span>`).join("")}${n > 15 ? `<span class="mut">+${n - 15}</span>` : ""}</div>`; }
+function seats() {
+  return `<div class="card"><h2>테이블</h2><div class="seats">${G.players.map(p => `<div class="seat ${p.alive ? "" : "out"} ${p.id ? "" : "me"}"><b>${esc(p.name)}${p.id ? "" : " (나)"}</b>
+    ${p.stats ? `두뇌 ${p.stats.brain} · 배짱 ${p.stats.guts}<br>신뢰 ${p.stats.trust} <span class="mut">${p.svoType}</span>` : `<span class="mut">검사 중</span>`}
+    ${p.alive ? "" : `<br><span class="tag x">탈락</span>`}${p.care ? `<br><span class="mut">배려 ${p.care}</span>` : ""}
+    ${Object.keys(p.revealed).map(k => `<br><span class="mut">${INFO[k][0]}: ${esc(infoValue(p, k))}</span>`).join("")}</div>`).join("")}</div>
+    <h3>소식</h3><div class="log">${G.log.slice(0, 40).map(l => `<div>${esc(l)}</div>`).join("")}</div></div>`;
+}
+function envelope() {
+  const p = me();
+  return `<div class="card"><div class="top"><div><h2>비밀 봉투</h2><span class="mut">나만 보는 정보</span></div><div style="text-align:right"><div class="big">${p.chips}</div><span class="mut">칩</span></div></div>
+    ${chipPile(p.chips)}
+    ${[["두뇌", "brain", 1], ["배짱", "guts", 1], ["신뢰", "trust", 1], ["사교", "social"], ["책략", "scheme"], ["멘탈", "mental"]].map(([l, k, pub]) => `<div class="stat"><span>${l}<span class="tag ${pub ? "p" : "s"}">${pub ? "공개" : p.sold[k] ? "공개함" : "비공개"}</span></span><b>${p.stats[k]}</b></div>`).join("")}
+    <div class="stat"><span>스킬</span><b>${esc(p.skill.name)}: ${esc(p.skill.desc)}${p.skillLeft !== undefined ? ` · 남은 ${p.skillLeft}회` : ""}</b></div>
+    <div class="stat"><span>미션</span><b>${esc(p.mission.t)}</b></div></div>`;
+}
+function testView() {
+  const S = [
+    () => `<h2>1. 두뇌 <span class="tag p">공개</span></h2><p class="mut">숫자나 글자 하나로. 첫 느낌이 함정일 수 있어요.</p>` + BRAIN.map((b, i) => `<h3>${i + 1}. ${b.q}</h3><input type="text" id="b${i}" value="${esc(draft.brain[i] || "")}">`).join(""),
+    () => `<h2>2. 배짱 <span class="tag p">공개</span></h2>` + RISK.map((c, i) => `<h3>${i + 1}.</h3><div class="pk"><label><input type="radio" name="r${i}" value="safe" ${draft.risk[i] === "safe" ? "checked" : ""}>확정 ${c}칩</label><label><input type="radio" name="r${i}" value="gamble" ${draft.risk[i] === "gamble" ? "checked" : ""}>50% 확률 20칩</label></div>`).join(""),
+    () => `<h2>3. 신뢰 <span class="tag p">공개</span></h2><p class="mut">익명의 상대와 점수를 나눈다면? 위는 나, 아래 작은 글씨는 상대.</p>` + SVO.map((o, i) => `<h3>${i + 1}.</h3><div class="opts">${o.map((v, j) => `<label><input type="radio" name="s${i}" value="${j}" ${draft.svo[i] === j ? "checked" : ""}>${v[0]}<small>${v[1]}</small></label>`).join("")}</div>`).join(""),
+    () => `<h2>4. 나에 대해 <span class="tag s">비공개</span></h2><p class="mut">1 전혀 아니다 · 5 매우 그렇다</p>` + SELF.map((s, i) => `<h3>${i + 1}. ${s.t}</h3><div class="lk">${[1,2,3,4,5].map(v => `<label><input type="radio" name="l${i}" value="${v}" ${draft.self[i] === v ? "checked" : ""}>${v}</label>`).join("")}</div>`).join(""),
+  ];
+  return `<div class="card">${S[tstep]()}<div class="err">${esc(err)}</div><div class="row">${tstep ? `<button class="gh" data-a="tprev">이전</button>` : ""}<button data-a="tnext">${tstep < 3 ? "다음" : "제출하고 봉투 받기"}</button></div></div>`;
+}
+function majView() {
+  const m = G.maj, p = me(), mine = p.alive;
+  const res = m.last ? `<p class="res">${m.n}라운드 결과: 협력 <b>${m.last.coop}</b> · 독식 <b>${m.last.take}</b> → <b>${m.last.success ? "과반 협력 성공" : "과반 실패"}</b>${mine ? ` <span class="mut">(나: ${m.last.mine === "coop" ? "협력" : "독식"})</span>` : ""}</p>` : "";
+  return `<div class="card"><h2>다수결 협력 ${m.n} · ${m.done ? "종료" : `${m.round}/3라운드`}</h2>
+    <p class="mut">몰래 협력/독식을 고릅니다. 과반이 협력하면 협력 +2, 독식 +4. 과반이 안 되면 협력 −1, 독식 0. 3라운드 뒤 거래 시간, 그다음 칩 최하위 2명이 데스매치.</p>${res}
+    ${m.done ? `<button class="full" data-a="next">거래 시간으로</button>` : mine ? `
+      ${m.peek !== null ? `<p class="res">엿보기: 다른 참가자 중 <b>${m.peek}명</b>이 협력할 예정</p>` : ""}${m.boost ? `<p class="mut">올인 적용 중</p>` : ""}${m.guard ? `<p class="mut">보증 적용 중</p>` : ""}
+      <div class="row"><button data-a="coop">협력</button><button data-a="take" class="gh">독식</button></div>
+      ${p.skillLeft ? `<button class="gh full" style="margin-top:8px" data-a="skill">스킬 쓰기: ${esc(p.skill.name)} (남은 ${p.skillLeft}회)</button>` : ""}` :
+      `<p class="mut">탈락해서 관전 중</p><button data-a="spect">다음 라운드 진행</button>`}</div>`;
+}
+function tradeView() {
+  const p = me(), others = G.players.filter(x => x.id !== 0);
+  const mission = p.mission.k === "mates" ? `<h3>미션: 동행 지목 (2명)</h3><div class="row"><select id="g1">${others.map(o => `<option value="${o.id}" ${G.guesses[0] === o.id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select><select id="g2">${others.map((o, i) => `<option value="${o.id}" ${(G.guesses[1] ?? others[1].id) === o.id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></div><button class="gh full" style="margin-top:6px" data-a="guess">지목 저장${G.guesses.length ? " (저장됨)" : ""}</button>` : "";
+  return `<div class="card"><h2>거래 시간 ${STEPS[G.step].n}</h2><p class="mut">칩은 딜러에게 내고 사라집니다. 누가 누구 정보를 샀는지는 끝까지 비밀이에요.</p>
+    <h3>남의 정보 사기</h3><div class="row"><select id="tg">${others.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join("")}</select>
+    <select id="it">${Object.entries(INFO).map(([k, v]) => `<option value="${k}">${v[0]} (${v[1]}칩)</option>`).join("")}</select></div>
+    <button class="full" style="margin-top:8px" data-a="buy">구매</button>${G.lastBuy ? `<p class="res">${esc(G.lastBuy)}</p>` : ""}
+    <h3>내 정보 공개 판매 <span class="mut">받는 칩 = 1 + 그 정보를 산 사람 수</span></h3>
+    ${Object.entries(INFO).map(([k, v]) => `<div class="stat"><span>${v[0]}</span>${p.sold[k] ? `<span class="mut">공개함</span>` : `<button class="gh" data-a="sell" data-k="${k}">${1 + (G.buyCount["0" + k] || 0)}칩에 공개</button>`}</div>`).join("")}
+    <h3>무작위 기부 <span class="mut">1칩당 배려 +1, 받는 사람은 무작위</span></h3><div class="row"><input type="number" id="dn" min="1" value="1"><button class="gh" data-a="donate">기부</button></div>
+    ${mission}<div class="err">${esc(err)}</div><button class="full" style="margin-top:10px" data-a="endtrade">거래 마감</button></div>`;
+}
+function bwView() {
+  const g = G.bw, A = byId(g.a), B = byId(g.b), side = g.a === 0 ? "a" : g.b === 0 ? "b" : null;
+  const title = { elim: "데스매치", revival: "부활전", final: "결승" }[g.kind];
+  const col = t => t % 2 ? "w" : "b";
+  const hist = g.hist.map((h, i) => `<tr><td>${i + 1}</td><td><span class="mini tile ${col(h.ta)}"></span>${side === "a" ? ` ${h.ta}` : ""}</td><td><span class="mini tile ${col(h.tb)}"></span>${side === "b" ? ` ${h.tb}` : ""}</td><td>${h.w === "d" ? "무" : h.w === "a" ? esc(A.name) : esc(B.name)}</td></tr>`).join("");
+  return `<div class="card"><h2>${title}: 흑과 백</h2><p class="mut">0~8 타일을 한 번씩. 큰 수가 1점, 상대에겐 흑(짝수)·백(홀수)만 보여요. 5점 선취 승.</p>
+    <p class="res"><b>${esc(A.name)}</b> ${g.score.a} : ${g.score.b} <b>${esc(B.name)}</b>${g.over ? ` → <b>${esc(byId(g.winner).name)} 승</b>` : ""}</p>
+    <table><tr><th>R</th><th>${esc(A.name)}</th><th>${esc(B.name)}</th><th>승</th></tr>${hist}</table>
+    ${g.over ? `<button class="full" style="margin-top:10px" data-a="${g.kind === "final" ? "next" : G.phase === "revival" ? "next" : "next"}">계속</button>` :
+      side ? `<h3>낼 타일</h3><div class="tiles">${[0,1,2,3,4,5,6,7,8].map(t => `<div class="tile ${col(t)} ${g.tiles[side].includes(t) ? "" : "used"}" role="button" tabindex="0" data-a="tile" data-k="${t}">${t}</div>`).join("")}</div>` :
+      `<button class="full" style="margin-top:10px" data-a="watch">관전: 끝까지 보기</button>`}</div>`;
+}
+function revivalView() {
+  const r = G.rev, p = me();
+  if (!r.decided) return `<div class="card"><h2>부활전</h2><p>탈락한 당신, 3칩을 내고 부활전에 도전할까요? (현재 ${p.chips}칩)</p><div class="row"><button data-a="rev1" ${p.chips < 3 ? "disabled" : ""}>3칩 내고 도전</button><button class="gh" data-a="rev0">포기</button></div><div class="err">${esc(err)}</div></div>`;
+  if (G.bw) return bwView();
+  return `<div class="card"><h2>부활전</h2><p>${esc(G.log[0])}</p><button class="full" data-a="next">미션 정산으로</button></div>`;
+}
+function missionsView() {
+  return `<div class="card"><h2>미션 정산</h2><table>${G.missionRes.map(r => { const p = byId(r.id); return `<tr><td>${esc(p.name)}</td><td>${r.id === 0 ? esc(p.mission.t) : "비공개"}</td><td>${r.ok ? `<b>+${r.bonus}</b>` : "-"}</td></tr>`; }).join("")}</table>
+    <p class="res">결승 진출: <b>${G.finalists.map(id => esc(byId(id).name)).join(" vs ")}</b> <span class="mut">(생존자 중 칩 상위 2명)</span></p><button class="full" data-a="next">결승 시작</button></div>`;
+}
+function revealView() {
+  const c = byId(G.champion);
+  return `<div class="card"><h2>비밀 공개</h2><p class="res">우승: <b>${esc(c.name)}</b> · 상금 ${c.chips}칩${c.id === 0 ? " (나)" : ""}</p>
+    <table><tr><th>이름</th><th>칩</th><th>동행</th><th>스킬</th><th>미션</th></tr>${G.players.map(p => `<tr><td>${esc(p.name)}${p.alive ? "" : ` <span class="tag x">탈락</span>`}</td><td>${p.chips}</td><td>${p.group ? G.players.filter(x => x.group === p.group && x.id !== p.id).map(x => esc(x.name)).join(", ") : "-"}</td><td>${esc(p.skill.name)}</td><td class="mut">${esc(p.mission.t)}</td></tr>`).join("")}</table>
+    <h3>정보 거래 내역</h3><div class="log">${G.buys.map(b => `<div>${esc(byId(b.buyer).name)} → ${esc(byId(b.target).name)}의 ${INFO[b.item][0]}</div>`).join("") || "없음"}</div>
+    <button class="full" style="margin-top:10px" data-a="again">다시 하기</button></div>`;
+}
+function render() {
+  const app = document.getElementById("app");
+  if (G.phase === "join") {
+    app.innerHTML = `<h1>서바이벌 세션</h1><p class="mut">AI 참가자 7명과 붙는 체험판. 검사로 칩과 스킬을 받고, 다수결 협력과 흑과 백 데스매치를 거쳐 결승까지 살아남으세요. 15분 정도 걸려요.</p>
+      <div class="card"><h2>입장</h2><h3>닉네임</h3><input type="text" id="nm" maxlength="10" placeholder="게임에서 쓸 이름"><div class="err">${esc(err)}</div><button class="full" data-a="join">입장하기</button></div>`;
+    return;
+  }
+  const p = me();
+  const head = `<div class="top"><div><h1 style="font-size:28px">${esc(p.name)}</h1><span class="pill">${LABEL[G.phase]}</span></div>${p.chips !== undefined ? `<div style="text-align:right"><div class="big">${p.chips}</div><span class="mut">내 칩</span></div>` : ""}</div>`;
+  let body = "";
+  if (G.phase === "test") body = `<p class="mut">검사 ${tstep + 1}/4 · 공개 스탯이 높을수록 시작 칩은 적고 스킬은 강해져요.</p>` + testView();
+  else if (G.phase === "env") body = envelope() + `<button class="full" data-a="next">게임 시작</button>` + seats();
+  else {
+    const stage = G.phase === "maj" ? majView() : G.phase === "trade" ? tradeView() : G.phase === "elim" || G.phase === "final" ? bwView() : G.phase === "revival" ? revivalView() : G.phase === "missions" ? missionsView() : revealView();
+    body = stage + (G.phase === "reveal" ? "" : `<details class="card"><summary>내 비밀 봉투</summary>${envelope()}</details>`) + seats();
+  }
+  app.innerHTML = head + body;
+}
+function saveTest() {
+  if (tstep === 0) BRAIN.forEach((_, i) => draft.brain[i] = document.getElementById("b" + i).value);
+  document.querySelectorAll("input[type=radio]:checked").forEach(r => {
+    const i = +r.name.slice(1), t = r.name[0];
+    if (t === "r") draft.risk[i] = r.value; if (t === "s") draft.svo[i] = +r.value; if (t === "l") draft.self[i] = +r.value;
+  });
+}
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-a]"); if (!el) return; const a = el.dataset.a, k = el.dataset.k;
+  if (a === "join") { const n = document.getElementById("nm").value.trim(); if (!n) { err = "닉네임을 입력하세요."; return render(); } if (BOTS.includes(n)) { err = "AI 참가자와 같은 이름이에요."; return render(); } err = ""; start(n); }
+  else if (a === "tprev") { saveTest(); tstep--; err = ""; scrollTo(0, 0); }
+  else if (a === "tnext") {
+    saveTest();
+    const ok = [() => BRAIN.every((_, i) => String(draft.brain[i] || "").trim()), () => RISK.every((_, i) => draft.risk[i]), () => SVO.every((_, i) => Number.isInteger(draft.svo[i])), () => SELF.every((_, i) => draft.self[i])][tstep]();
+    if (!ok) err = "모든 문항에 답하세요."; else { err = ""; if (tstep < 3) tstep++; else submitTest(); scrollTo(0, 0); }
+  }
+  else if (a === "next") return next();
+  else if (a === "coop" || a === "take") return playMaj(a);
+  else if (a === "spect") return playMaj("take");
+  else if (a === "skill") useSkill();
+  else if (a === "buy") buy(+document.getElementById("tg").value, document.getElementById("it").value);
+  else if (a === "sell") { sell(me(), k); err = ""; }
+  else if (a === "donate") donate(+document.getElementById("dn").value);
+  else if (a === "guess") { const g1 = +document.getElementById("g1").value, g2 = +document.getElementById("g2").value; if (g1 === g2) err = "서로 다른 두 명을 고르세요."; else { G.guesses = [g1, g2]; err = ""; } }
+  else if (a === "endtrade") return endTrade();
+  else if (a === "tile") { if (!el.classList.contains("used")) return playBW(+k); return; }
+  else if (a === "watch") return watchBW();
+  else if (a === "rev1") return revivalChoice(true);
+  else if (a === "rev0") return revivalChoice(false);
+  else if (a === "again") newGame();
+  render();
+});
+document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.a === "tile") { e.preventDefault(); e.target.click(); } });
+newGame(); render();
+}
+</script></body></html>
