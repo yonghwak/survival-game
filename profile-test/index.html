@@ -90,10 +90,10 @@ const SKILLS = {
   trust: ["보증: 다른 참가자와의 약속 1개를 운영자가 강제로 지키게 한다", "보증+: 약속 2개를 강제로 지키게 한다"],
 };
 const MISSIONS = [
-  "동행이 있는 사람 2명을 맞히면 +15칩",
-  "게임 종료 때 칩이 가장 많은 사람과 같은 편이면 +10칩",
-  "책략 점수가 가장 높은 사람을 탈락시키는 투표에 참여하면 +10칩",
-  "스킬 카드가 '보증'인 사람과 약속을 맺으면 +10칩",
+  "동행이 있는 사람 2명을 맞히면 +3칩",
+  "게임 종료 때 칩이 가장 많은 사람과 같은 편이면 +2칩",
+  "책략 점수가 가장 높은 사람을 탈락시키는 투표에 참여하면 +2칩",
+  "스킬 카드가 '보증'인 사람과 약속을 맺으면 +2칩",
 ];
 const LIKERT = ["전혀 아니다","아니다","보통","그렇다","매우 그렇다"];
 
@@ -184,10 +184,10 @@ function score() {
     { key:"scheme", label:"책략", v:selfAvg("scheme"), pub:false },
     { key:"mental", label:"멘탈", v:selfAvg("mental"), pub:false },
   ];
-  // v2 핸디캡: 공개 스탯 합이 높을수록 칩은 적게, 랜덤 0~20을 섞어 역산을 막음 (30~80칩)
+  // 핸디캡: 공개 스탯 합이 높을수록 칩은 적게, 랜덤 0~4를 섞어 역산을 막음 (5~15칩)
   const pubSum = stats.filter(s=>s.pub).reduce((a,s)=>a+s.v,0);
-  const chipBase = 30 + Math.round((300-pubSum)/10);
-  const chipRand = Math.floor(Math.random()*21);
+  const chipBase = 5 + Math.round((300-pubSum)/50);
+  const chipRand = Math.floor(Math.random()*5);
   // 스킬: 가장 높은 공개 스탯, 70점 이상이면 강화판
   const top = stats.filter(s=>s.pub).reduce((a,b)=>b.v>a.v?b:a);
   const skill = SKILLS[top.key][top.v>=70?1:0];
